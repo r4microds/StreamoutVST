@@ -11,13 +11,17 @@ namespace Neo
     static const juce::Colour inset     (0xffDAE0EC);
     static const juce::Colour orangeA   (0xffFFCF1F);
     static const juce::Colour orangeB   (0xffFF9A00);
+    static const juce::Colour title     (0xff3A3F4C);
     static const juce::Colour label     (0xff3A4560);
     static const juce::Colour muted     (0xff8A93A8);
-    static const juce::Colour amberText (0xffD9780F);
+    static const juce::Colour footer    (0xff6B7488);
 
-    inline juce::Font font (float h, bool bold = false)
+    inline juce::Font font (float h, bool bold = false, bool italic = false)
     {
-        return juce::Font (juce::FontOptions ("Segoe UI", h, bold ? juce::Font::bold : juce::Font::plain));
+        int flags = juce::Font::plain;
+        if (bold)   flags |= juce::Font::bold;
+        if (italic) flags |= juce::Font::italic;
+        return juce::Font (juce::FontOptions ("Segoe UI", h, flags));
     }
 
     inline juce::ColourGradient orangeGradient (juce::Rectangle<float> r)
@@ -41,9 +45,6 @@ public:
 
     void drawToggleButton (juce::Graphics&, juce::ToggleButton&, bool highlighted, bool down) override;
 
-    void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool highlighted, bool down) override;
-    void drawButtonText (juce::Graphics&, juce::TextButton&, bool highlighted, bool down) override;
-
     void drawComboBox (juce::Graphics&, int w, int h, bool down, int bx, int by, int bw, int bh, juce::ComboBox&) override;
     juce::Font getComboBoxFont (juce::ComboBox&) override { return Neo::font (15.0f); }
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
@@ -62,18 +63,8 @@ private:
     juce::Array<juce::Rectangle<int>> panels;
 };
 
-class StatusLed : public juce::Component
-{
-public:
-    void setOn (bool b) { if (b != on) { on = b; repaint(); } }
-    void paint (juce::Graphics&) override;
-private:
-    bool on = false;
-};
-
 //==============================================================================
-class StreamOutEditor : public juce::AudioProcessorEditor,
-                        private juce::Timer
+class StreamOutEditor : public juce::AudioProcessorEditor
 {
 public:
     explicit StreamOutEditor (StreamOutProcessor&);
@@ -83,22 +74,19 @@ public:
     void resized() override;
 
 private:
-    void timerCallback() override;
     void populateDevices (bool rescan);
     void setupKnob (juce::Slider&);
-    void setupLabel (juce::Label&, float size, bool bold, juce::Colour, juce::Justification);
+    void setupLabel (juce::Label&, juce::Font, juce::Colour, juce::Justification);
     void updateValueLabels();
 
     NeoLookAndFeel laf;
     StreamOutProcessor& processor;
 
     Backdrop backdrop;
-    StatusLed led;
 
-    juce::Label statusLabel, deviceTitle, footerLabel;
+    juce::Label titleLabel, deviceTitle, footerLabel;
     juce::Label gainName, latencyName, gainValue, latencyValue;
     juce::ComboBox deviceBox;
-    juce::TextButton refreshButton;
     juce::ToggleButton streamToggle { "Stream" };
     juce::Slider gainSlider, latencySlider;
 

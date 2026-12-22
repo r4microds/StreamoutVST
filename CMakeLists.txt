@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 # Statically link the MSVC runtime so nothing extra needs installing on your PC
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-project(StreamOut VERSION 1.1.0)
+project(StreamOut VERSION 1.3.0)
 
 include(FetchContent)
 FetchContent_Declare(JUCE
