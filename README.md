@@ -22,11 +22,10 @@ The copy goes to a Windows (WASAPI shared mode) output device. Your computer mon
 ## Features
 
 - Pure pass-through: the audio in Live is never modified
-- Output device picker (all Windows playback devices) with a refresh button
+- Output device picker (all Windows playback devices) with a small refresh button beside it
 - Stream on/off toggle (silences only the copy, never your monitoring)
 - Gain control for the stream copy (-60 to +12 dB)
 - Adjustable delay (50-500 ms, default 150 ms)
-- Level meter for the stream copy (turns red if it clips)
 - Automatic sample rate conversion, plus compensation for clock drift between your interface and the Windows device
 - Remembers your device and settings per project
 
