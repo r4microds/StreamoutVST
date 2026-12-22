@@ -46,7 +46,7 @@ The copy goes to a Windows (WASAPI shared mode) output device. Your computer mon
 6. Pick your output device in the plugin like your monitor or your mobo's soundcard (something you aren't using). The LED turns green when it is streaming.
 7. In Discord, share Abelton's Window (or your entire desktop. I tested, both work)
 
-*Note: If you plan on singing, free-styling, etc.. there is a 150ms delay (by design), so mute your Mic on discord, and just use your Mic in Abelton with monitoring on to avoid this delay / desync while producing or live looping.
+*Note: If you plan on singing, free-styling, etc.. there is a 150ms delay (by design), so mute your Mic on Discord, and just use your Mic in Abelton with monitoring on to avoid this delay / desync while producing or live looping.
 
 ## Building it yourself
 
@@ -66,7 +66,7 @@ cmake --build build --config Release
 The plugin appears in `build/StreamOut_artefacts/Release/VST3/`.
 
 
-## About the 150 ms delay (and why you should probably leave it alone)
+## About the 150 ms delay (and why it was designed this way)
 
 The copy sent to Discord is deliberately delayed by **150 ms** by default. This is a safety buffer, not a flaw, and it has **no effect on your own latency**. Your monitoring still runs through your low latency ASIO interface exactly as before.
 The buffer exists because the stream copy has to cross between two independent systems that are not designed to stay in lockstep:
