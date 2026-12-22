@@ -29,7 +29,12 @@ void Neo::drawKnob (juce::Graphics& g, juce::Point<float> c, float d)
 {
     juce::Path p;
     p.addEllipse (c.x - d * 0.5f, c.y - d * 0.5f, d, d);
-    juce::DropShadow (shadowDk.withAlpha (0.8f), 7, { 2, 3 }).drawForPath (g, p);
+
+    const int blur = juce::jmax (7, (int) (d * 0.22f));
+    const int off  = juce::jmax (2, (int) (d * 0.07f));
+    juce::DropShadow (shadowDk.withAlpha (0.85f), blur, { off, off + 1 }).drawForPath (g, p);
+    juce::DropShadow (juce::Colours::white.withAlpha (0.9f), blur, { -off, -off }).drawForPath (g, p);
+
     g.setGradientFill (juce::ColourGradient (juce::Colours::white, c.x - d * 0.4f, c.y - d * 0.5f,
                                              juce::Colour (0xffDCE2EE), c.x + d * 0.4f, c.y + d * 0.5f, false));
     g.fillPath (p);
@@ -46,24 +51,38 @@ NeoLookAndFeel::NeoLookAndFeel()
     setColour (juce::PopupMenu::highlightedTextColourId, juce::Colours::white);
 }
 
-void NeoLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float, float,
-                                       juce::Slider::SliderStyle, juce::Slider&)
+void NeoLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos,
+                                       float startA, float endA, juce::Slider&)
 {
-    const float r = 12.0f, th = 7.0f, cy = (float) y + (float) h * 0.5f;
-    const juce::Rectangle<float> track ((float) x, cy - th * 0.5f, (float) w, th);
-    const float kx = juce::jlimit ((float) x + r, (float) (x + w) - r, pos);
+    const auto b = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).reduced (4.0f);
+    const float d = juce::jmin (b.getWidth(), b.getHeight());
+    const auto c = b.getCentre();
+    const float arcR = d * 0.5f - 6.0f;
+    const float angle = startA + pos * (endA - startA);
 
-    Neo::drawInset (g, track.expanded (0.0f, 1.0f), th * 0.5f + 1.0f);
+    juce::Path track, value;
+    track.addCentredArc (c.x, c.y, arcR, arcR, 0.0f, startA, endA, true);
+    value.addCentredArc (c.x, c.y, arcR, arcR, 0.0f, startA, angle, true);
 
-    juce::Path clip;
-    clip.addRoundedRectangle (track, th * 0.5f);
-    g.saveState();
-    g.reduceClipRegion (juce::Rectangle<int> (x, y, (int) (kx - (float) x), h));
-    g.setGradientFill (Neo::orangeGradient (track));
-    g.fillPath (clip);
-    g.restoreState();
+    const juce::PathStrokeType stroke (8.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded);
+    g.setColour (juce::Colour (0xffD3DAE7));
+    g.strokePath (track, stroke);
 
-    Neo::drawKnob (g, { kx, cy }, 2.0f * r - 2.0f);
+    if (pos > 0.002f)
+    {
+        g.setGradientFill (juce::ColourGradient (Neo::orangeA, b.getX(), b.getY(),
+                                                 Neo::orangeB, b.getRight(), b.getBottom(), false));
+        g.strokePath (value, stroke);
+    }
+
+    const float faceD = d - 46.0f;
+    Neo::drawKnob (g, c, faceD);
+
+    // pointer dot
+    const float pr = faceD * 0.5f * 0.68f, dd = 8.0f;
+    const juce::Point<float> pc (c.x + pr * std::sin (angle), c.y - pr * std::cos (angle));
+    g.setGradientFill (juce::ColourGradient (Neo::orangeA, pc.x - dd, pc.y - dd, Neo::orangeB, pc.x + dd, pc.y + dd, false));
+    g.fillEllipse (pc.x - dd * 0.5f, pc.y - dd * 0.5f, dd, dd);
 }
 
 void NeoLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool, bool)
@@ -94,32 +113,41 @@ void NeoLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b,
     g.drawText (b.getButtonText(), r.withTrimmedLeft (pw + 22.0f).toNearestInt(), juce::Justification::centredLeft);
 }
 
-void NeoLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool hl, bool down)
+void NeoLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool, bool down)
 {
-    auto r = b.getLocalBounds().toFloat().reduced (5.0f);
-    const float rad = r.getHeight() * 0.5f;
-
-    if ((bool) b.getProperties()["primary"])
+    if ((bool) b.getProperties()["refreshIcon"])
     {
-        juce::Path p;
-        p.addRoundedRectangle (r, rad);
-        juce::DropShadow (Neo::orangeB.withAlpha (down ? 0.2f : 0.4f), 10, { 0, 4 }).drawForPath (g, p);
-        g.setGradientFill (Neo::orangeGradient (r));
-        g.fillPath (p);
-        if (down)      { g.setColour (juce::Colours::black.withAlpha (0.08f)); g.fillPath (p); }
-        else if (hl)   { g.setColour (juce::Colours::white.withAlpha (0.12f)); g.fillPath (p); }
+        const auto r = b.getLocalBounds().toFloat().reduced (3.0f);
+        const float d = juce::jmin (r.getWidth(), r.getHeight());
+        const auto sq = r.withSizeKeepingCentre (d, d);
+
+        if (down) Neo::drawInset (g, sq, d * 0.5f);
+        else      Neo::drawRaised (g, sq, d * 0.5f, 0.45f);
+
+        const auto c = sq.getCentre();
+        const float rad = d * 0.25f, endA = 5.35f;
+
+        juce::Path arc;
+        arc.addCentredArc (c.x, c.y, rad, rad, 0.0f, 0.6f, endA, true);
+        g.setColour (Neo::orangeB);
+        g.strokePath (arc, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+        const juce::Point<float> tip (c.x + rad * std::sin (endA), c.y - rad * std::cos (endA));
+        const juce::Point<float> dir (std::cos (endA), std::sin (endA)), perp (-std::sin (endA), std::cos (endA));
+        juce::Path head;
+        head.addTriangle (tip + dir * 5.0f, tip - dir * 1.0f + perp * 4.4f, tip - dir * 1.0f - perp * 4.4f);
+        g.fillPath (head);
+        return;
     }
-    else if (down)
-        Neo::drawInset (g, r, rad);
-    else
-        Neo::drawRaised (g, r, rad, 0.5f);
+
+    auto r = b.getLocalBounds().toFloat().reduced (5.0f);
+    if (down) Neo::drawInset (g, r, r.getHeight() * 0.5f);
+    else      Neo::drawRaised (g, r, r.getHeight() * 0.5f, 0.5f);
 }
 
-void NeoLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
+void NeoLookAndFeel::drawButtonText (juce::Graphics&, juce::TextButton&, bool, bool)
 {
-    g.setFont (getTextButtonFont (b, b.getHeight()));
-    g.setColour ((bool) b.getProperties()["primary"] ? juce::Colours::white : Neo::label);
-    g.drawText (b.getButtonText(), b.getLocalBounds(), juce::Justification::centred);
+    // icon-only buttons
 }
 
 void NeoLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox&)
@@ -171,31 +199,12 @@ void StatusLed::paint (juce::Graphics& g)
     g.fillPath (dot);
 }
 
-void LevelMeter::paint (juce::Graphics& g)
-{
-    const float th = 12.0f;
-    const auto track = getLocalBounds().toFloat().withSizeKeepingCentre ((float) getWidth(), th);
-    Neo::drawInset (g, track, th * 0.5f);
-
-    const float w = juce::jmax (0.0f, level * track.getWidth());
-    if (w > 1.0f)
-    {
-        juce::Path clip;
-        clip.addRoundedRectangle (track.reduced (1.5f), (th - 3.0f) * 0.5f);
-        g.saveState();
-        g.reduceClipRegion (juce::Rectangle<int> (0, 0, (int) w, getHeight()));
-        g.setGradientFill (clipping ? juce::ColourGradient (Neo::orangeB, track.getX(), 0.0f, juce::Colour (0xffE5484D), track.getRight(), 0.0f, false)
-                                    : Neo::orangeGradient (track));
-        g.fillPath (clip);
-        g.restoreState();
-    }
-}
-
 //==============================================================================
-void StreamOutEditor::setupSlider (juce::Slider& s)
+void StreamOutEditor::setupKnob (juce::Slider& s)
 {
-    s.setSliderStyle (juce::Slider::LinearHorizontal);
+    s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
     s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    s.setRotaryParameters (juce::MathConstants<float>::pi * 1.25f, juce::MathConstants<float>::pi * 2.75f, true);
     s.onValueChange = [this] { updateValueLabels(); };
     addAndMakeVisible (s);
 }
@@ -217,25 +226,18 @@ StreamOutEditor::StreamOutEditor (StreamOutProcessor& p)
     addAndMakeVisible (backdrop);
     addAndMakeVisible (led);
 
-    titleLabel.setText ("Stream Out", juce::dontSendNotification);
-    subtitleLabel.setText ("Master copy to Windows audio", juce::dontSendNotification);
     deviceTitle.setText ("Output device", juce::dontSendNotification);
     gainName.setText ("Gain", juce::dontSendNotification);
     latencyName.setText ("Delay", juce::dontSendNotification);
-    levelName.setText ("Level", juce::dontSendNotification);
-    footerLabel.setText ("Vibe Coded by Mykrode using Claude Sonnet 5.5", juce::dontSendNotification);
+    footerLabel.setText ("r4microds", juce::dontSendNotification);
 
-    setupLabel (titleLabel,    28.0f, true,  Neo::title,     juce::Justification::centredLeft);
-    setupLabel (subtitleLabel, 13.0f, false, Neo::muted,     juce::Justification::centredLeft);
-    setupLabel (statusLabel,   13.0f, false, Neo::amberText, juce::Justification::centredLeft);
-    setupLabel (deviceTitle,   17.0f, true,  Neo::label,     juce::Justification::centredLeft);
-    setupLabel (gainName,      19.0f, true,  Neo::label,     juce::Justification::centredLeft);
-    setupLabel (latencyName,   19.0f, true,  Neo::label,     juce::Justification::centredLeft);
-    setupLabel (levelName,     19.0f, true,  Neo::label,     juce::Justification::centredLeft);
-    setupLabel (gainValue,     13.0f, false, Neo::muted,     juce::Justification::centredRight);
-    setupLabel (latencyValue,  13.0f, false, Neo::muted,     juce::Justification::centredRight);
-    setupLabel (levelValue,    13.0f, false, Neo::muted,     juce::Justification::centredRight);
-    setupLabel (footerLabel,   12.0f, false, Neo::muted,     juce::Justification::centred);
+    setupLabel (statusLabel,  13.0f, false, Neo::amberText, juce::Justification::centredLeft);
+    setupLabel (deviceTitle,  17.0f, true,  Neo::label,     juce::Justification::centredLeft);
+    setupLabel (gainName,     19.0f, true,  Neo::label,     juce::Justification::centred);
+    setupLabel (latencyName,  19.0f, true,  Neo::label,     juce::Justification::centred);
+    setupLabel (gainValue,    13.0f, false, Neo::muted,     juce::Justification::centred);
+    setupLabel (latencyValue, 13.0f, false, Neo::muted,     juce::Justification::centred);
+    setupLabel (footerLabel,  12.0f, false, Neo::muted,     juce::Justification::centred);
 
     addAndMakeVisible (deviceBox);
     deviceBox.onChange = [this]
@@ -247,14 +249,13 @@ StreamOutEditor::StreamOutEditor (StreamOutProcessor& p)
             processor.setOutputDevice (deviceNames[id - 2]);
     };
 
-    refreshButton.getProperties().set ("primary", true);
+    refreshButton.getProperties().set ("refreshIcon", true);
     refreshButton.onClick = [this] { populateDevices (true); };
     addAndMakeVisible (refreshButton);
 
     addAndMakeVisible (streamToggle);
-    setupSlider (gainSlider);
-    setupSlider (latencySlider);
-    addAndMakeVisible (meter);
+    setupKnob (gainSlider);
+    setupKnob (latencySlider);
 
     gainAttachment    = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "gain", gainSlider);
     latencyAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.apvts, "latency", latencySlider);
@@ -263,8 +264,8 @@ StreamOutEditor::StreamOutEditor (StreamOutProcessor& p)
     populateDevices (false);
     updateValueLabels();
 
-    setSize (420, 548);
-    startTimerHz (30);
+    setSize (420, 456);
+    startTimerHz (5);
     timerCallback();
 }
 
@@ -296,17 +297,8 @@ void StreamOutEditor::populateDevices (bool rescan)
 
 void StreamOutEditor::timerCallback()
 {
-    const float pk = processor.takeStreamPeak();
-    meterDisplay = juce::jmax (pk, meterDisplay * 0.9f);
-
-    const float db = juce::Decibels::gainToDecibels (meterDisplay, -60.0f);
-    meter.setLevel (juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 66.0f), db > 0.0f);
-
     statusLabel.setText (processor.getStatusText(), juce::dontSendNotification);
     led.setOn (processor.isStreaming());
-
-    if (++tick % 6 == 0)
-        levelValue.setText (db <= -59.9f ? juce::String ("-inf") : juce::String (db, 0) + " dB", juce::dontSendNotification);
 }
 
 void StreamOutEditor::paint (juce::Graphics& g)
@@ -318,34 +310,26 @@ void StreamOutEditor::resized()
 {
     backdrop.setBounds (getLocalBounds());
 
-    const juce::Rectangle<int> panelA (16, 86, 388, 100), panelB (16, 200, 388, 244);
+    const juce::Rectangle<int> panelA (16, 56, 388, 98), panelB (16, 168, 388, 250);
     backdrop.setPanels ({ panelA, panelB });
 
-    titleLabel.setBounds (24, 12, 300, 40);
-    subtitleLabel.setBounds (26, 50, 320, 18);
-    statusLabel.setBounds (26, 66, 320, 18);
-    led.setBounds (360, 20, 38, 38);
+    statusLabel.setBounds (26, 18, 320, 22);
+    led.setBounds (362, 10, 38, 38);
 
-    deviceTitle.setBounds (34, 96, 300, 24);
-    deviceBox.setBounds (30, 128, 356, 40);
+    deviceTitle.setBounds (34, 64, 240, 28);
+    refreshButton.setBounds (348, 62, 40, 40);
+    deviceBox.setBounds (30, 100, 356, 40);
 
-    const int top = 216, rowH = 56;
-    auto row = [&] (int i) { return top + i * rowH; };
+    streamToggle.setBounds (28, 180, 300, 44);
 
-    streamToggle.setBounds (28, row (0), 300, 44);
+    const int knobY = 232, knobSize = 130;
+    gainSlider.setBounds (16 + 97 - knobSize / 2, knobY, knobSize, knobSize);
+    latencySlider.setBounds (16 + 291 - knobSize / 2, knobY, knobSize, knobSize);
 
-    gainName.setBounds (36, row (1), 110, 44);
-    gainSlider.setBounds (146, row (1) + 7, 198, 30);
-    gainValue.setBounds (346, row (1), 50, 44);
+    gainName.setBounds (16 + 97 - 70, knobY + knobSize + 2, 140, 28);
+    latencyName.setBounds (16 + 291 - 70, knobY + knobSize + 2, 140, 28);
+    gainValue.setBounds (16 + 97 - 70, knobY + knobSize + 28, 140, 20);
+    latencyValue.setBounds (16 + 291 - 70, knobY + knobSize + 28, 140, 20);
 
-    latencyName.setBounds (36, row (2), 110, 44);
-    latencySlider.setBounds (146, row (2) + 7, 198, 30);
-    latencyValue.setBounds (346, row (2), 50, 44);
-
-    levelName.setBounds (36, row (3), 110, 44);
-    meter.setBounds (150, row (3) + 10, 190, 24);
-    levelValue.setBounds (346, row (3), 50, 44);
-
-    refreshButton.setBounds (16, 458, 388, 54);
-    footerLabel.setBounds (16, 518, 388, 20);
+    footerLabel.setBounds (16, 428, 388, 20);
 }

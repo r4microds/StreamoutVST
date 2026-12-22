@@ -68,7 +68,6 @@ void StreamOutput::audioDeviceIOCallbackWithContext (const float* const*, int,
     const double base = hr / deviceRate;
     const int target  = juce::jmax (256, (int) (hr * targetSeconds.load()));
 
-    float peakAcc = 0.0f;
     int done = 0;
     while (done < numSamples)
     {
@@ -143,7 +142,6 @@ void StreamOutput::audioDeviceIOCallbackWithContext (const float* const*, int,
             const float g = gStart + (gEnd - gStart) * (float) i / (float) chunk;
             const float l = scratch.getSample (0, i) * g;
             const float r = scratch.getSample (1, i) * g;
-            peakAcc = juce::jmax (peakAcc, std::abs (l), std::abs (r));
 
             if (numOut == 1)
             {
@@ -158,9 +156,6 @@ void StreamOutput::audioDeviceIOCallbackWithContext (const float* const*, int,
 
         done += chunk;
     }
-
-    if (peakAcc > peak.load())
-        peak.store (peakAcc);
 }
 
 //==============================================================================
@@ -324,7 +319,7 @@ void StreamOutProcessor::openDevice()
 juce::String StreamOutProcessor::getStatusText() const
 {
     if (desiredDevice.isEmpty())
-        return "Choose an output device";
+        return {};
     if (device != nullptr && device->isPlaying())
         return "Streaming to: " + desiredDevice;
     if (lastError.isNotEmpty())

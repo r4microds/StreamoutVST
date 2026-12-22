@@ -15,7 +15,6 @@ public:
 
     std::atomic<float> gain { 1.0f };
     std::atomic<double> targetSeconds { 0.15 };   // delay of the stream copy
-    std::atomic<float> peak { 0.0f };             // peak level of the stream copy (read + reset by the UI)
 
     void audioDeviceAboutToStart (juce::AudioIODevice* device) override;
     void audioDeviceStopped() override;
@@ -79,7 +78,6 @@ public:
     juce::String getOutputDevice() const { return desiredDevice; }
     juce::String getStatusText() const;
     bool isStreaming() const { return device != nullptr && device->isPlaying(); }
-    float takeStreamPeak() { return stream.peak.exchange (0.0f); }
 
     juce::AudioProcessorValueTreeState apvts;
 
