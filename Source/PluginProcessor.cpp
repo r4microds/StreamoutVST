@@ -66,12 +66,25 @@ void StreamOutput::audioDeviceIOCallbackWithContext (const float* const*, int,
 
     const double hr   = hostRate.load();
     const double base = hr / deviceRate;
-    const int target  = juce::jmax (256, (int) (hr * kTargetSeconds));
+    const int target  = juce::jmax (256, (int) (hr * targetSeconds.load()));
 
+    float peakAcc = 0.0f;
     int done = 0;
     while (done < numSamples)
     {
         int ready = fifo.getNumReady();
+
+        // Latency setting changed: re-buffer to the new target
+        if (target != lastTarget)
+        {
+            lastTarget = target;
+            playing = false;
+            if (ready > target)
+            {
+                fifo.finishedRead (ready - target);
+                ready = target;
+            }
+        }
 
         if (! playing)
         {
@@ -83,7 +96,7 @@ void StreamOutput::audioDeviceIOCallbackWithContext (const float* const*, int,
         }
 
         // Too far behind (clock drift or hiccup): skip ahead back to target
-        if (ready > target * 4)
+        if (ready > juce::jmin (target * 3, kCapacity * 3 / 4))
         {
             fifo.finishedRead (ready - target);
             ready = target;
@@ -130,6 +143,7 @@ void StreamOutput::audioDeviceIOCallbackWithContext (const float* const*, int,
             const float g = gStart + (gEnd - gStart) * (float) i / (float) chunk;
             const float l = scratch.getSample (0, i) * g;
             const float r = scratch.getSample (1, i) * g;
+            peakAcc = juce::jmax (peakAcc, std::abs (l), std::abs (r));
 
             if (numOut == 1)
             {
@@ -144,6 +158,9 @@ void StreamOutput::audioDeviceIOCallbackWithContext (const float* const*, int,
 
         done += chunk;
     }
+
+    if (peakAcc > peak.load())
+        peak.store (peakAcc);
 }
 
 //==============================================================================
@@ -154,6 +171,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout StreamOutProcessor::createLa
         juce::ParameterID { "gain", 1 }, "Stream Gain",
         juce::NormalisableRange<float> (-60.0f, 12.0f, 0.1f), 0.0f,
         juce::AudioParameterFloatAttributes().withLabel ("dB")));
+    layout.add (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { "latency", 1 }, "Stream Delay",
+        juce::NormalisableRange<float> (50.0f, 500.0f, 10.0f), 150.0f,
+        juce::AudioParameterFloatAttributes().withLabel ("ms")));
+    layout.add (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { "stream", 1 }, "Stream On", true));
     return layout;
 }
 
@@ -188,7 +211,9 @@ void StreamOutProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::M
 
     // The audio itself is left completely untouched (pure pass-through).
     const float db = apvts.getRawParameterValue ("gain")->load();
-    stream.gain.store (juce::Decibels::decibelsToGain (db, -59.9f));
+    const bool on  = apvts.getRawParameterValue ("stream")->load() > 0.5f;
+    stream.gain.store (on ? juce::Decibels::decibelsToGain (db, -59.9f) : 0.0f);
+    stream.targetSeconds.store ((double) apvts.getRawParameterValue ("latency")->load() * 0.001);
 
     const int n = buffer.getNumSamples();
     if (n > 0 && buffer.getNumChannels() > 0)

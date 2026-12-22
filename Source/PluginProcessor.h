@@ -14,6 +14,8 @@ public:
     void push (const float* left, const float* right, int numSamples) noexcept;
 
     std::atomic<float> gain { 1.0f };
+    std::atomic<double> targetSeconds { 0.15 };   // delay of the stream copy
+    std::atomic<float> peak { 0.0f };             // peak level of the stream copy (read + reset by the UI)
 
     void audioDeviceAboutToStart (juce::AudioIODevice* device) override;
     void audioDeviceStopped() override;
@@ -26,7 +28,6 @@ private:
     static constexpr int kCapacity  = 1 << 18;   // ~5 s at 48 kHz
     static constexpr int kTempSize  = 32768;
     static constexpr int kMaxChunk  = 2048;
-    static constexpr double kTargetSeconds = 0.15; // delay of the stream copy
 
     juce::AbstractFifo fifo;
     juce::AudioBuffer<float> ring { 2, kCapacity };
@@ -38,6 +39,7 @@ private:
     std::atomic<bool> active { false };
     double deviceRate = 48000.0;
     bool playing = false;
+    int lastTarget = 0;
     float lastGain = 1.0f;
 };
 
@@ -76,6 +78,8 @@ public:
     void setOutputDevice (const juce::String& name);
     juce::String getOutputDevice() const { return desiredDevice; }
     juce::String getStatusText() const;
+    bool isStreaming() const { return device != nullptr && device->isPlaying(); }
+    float takeStreamPeak() { return stream.peak.exchange (0.0f); }
 
     juce::AudioProcessorValueTreeState apvts;
 
